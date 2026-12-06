@@ -124,16 +124,15 @@ export function fetchTorrent(url, tabId) {
             type: 'fetchTorrent',
             url: url,
         }, (response) => {
-            // No response (eg. content script not available in the tab):
-            // reject instead of throwing inside the callback, which would
-            // leave the promise pending forever.
-            if (response === undefined || response === null) {
-                const lastError = chrome.runtime.lastError;
-                return reject(new Error(chrome.i18n.getMessage('torrentFetchError', lastError?.message || 'No response')));
-            }
+            if (chrome.runtime.lastError || !response)
+                return reject(new Error(chrome.i18n.getMessage('torrentFetchError',
+                    (chrome.runtime.lastError && chrome.runtime.lastError.message) || 'No response from page (reload the tab)')));
 
             if (response instanceof Error)
                 return reject(response);
+
+            if (response.error)
+                return reject(new Error(response.error));
 
             if (!response.ok)
                 return reject(new Error(chrome.i18n.getMessage('torrentFetchError', response.status.toString() + ': ' + response.statusText)));
