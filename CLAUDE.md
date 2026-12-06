@@ -17,7 +17,10 @@ Firefoxアドオン「Torrent Control」の自分用フォーク。本家は mik
 2. `src/lib/rutorrent.js`
    ruTorrent の `$enableCSRFCheck` 対策。拡張が出すリクエスト（tabId -1）だけ
    Origin / Referer を ruTorrent 自身のものに書き換える。
-3. `src/manifest.json`
+3. 登録の高速化（`src/content-script.js` / `src/index.js`）
+   - .torrent がページと別オリジンなら、ページ内 fetch（CORS で必ず失敗し1往復ムダ）を飛ばして最初から拡張側 fetch。
+   - クライアントへのログインを .torrent の取得と並行して行う。
+4. `src/manifest.json`
    独自ID `torrent-control-csrf-fix@local`、`data_collection_permissions: { required: ["none"] }`、
    バージョンは本家番号＋4桁目（例 0.2.52.2）。
 

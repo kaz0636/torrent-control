@@ -36,6 +36,17 @@ function parseFilenameFromUrl(url) {
     }
 }
 
+function isCrossOrigin(url) {
+    if (typeof location === 'undefined' || !location.origin || location.origin === 'null')
+        return false;
+
+    try {
+        return new URL(url, location.href).origin !== location.origin;
+    } catch (e) {
+        return false;
+    }
+}
+
 async function listener(request) {
     if (request.type !== 'fetchTorrent') {
         return;
@@ -51,8 +62,12 @@ async function listener(request) {
     // click). That fetch is bound by CORS, so a torrent hosted on another
     // origin (e.g. a tracker domain linked from a gallery site) fails there;
     // fall back to the extension's own fetch, which is not bound by CORS.
+    // A cross-origin torrent would reach the server and only then be blocked
+    // by CORS, wasting a whole round trip before the fallback downloads it
+    // again. Skip the page-context fetch for those and go straight to the
+    // extension's fetch.
     const contexts = [];
-    if (typeof content !== 'undefined' && typeof content.fetch === 'function')
+    if (typeof content !== 'undefined' && typeof content.fetch === 'function' && !isCrossOrigin(request.url))
         contexts.push((url, opts) => content.fetch(url, opts));
     contexts.push((url, opts) => fetch(url, {...opts, credentials: 'include'}));
 
