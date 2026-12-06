@@ -85,21 +85,28 @@ describe('Content script', () => {
         });
     }
 
+    it('falls back to global fetch when content.fetch rejects', async () => {
+        context.content = {fetch: sinon.stub().rejects(new Error('CORS'))};
+
+        const result = await loadListener()(request);
+
+        expect(context.content.fetch.calledOnce).to.equal(true);
+        expectRequest(context.fetch);
+        expect(result.ok).to.equal(true);
+        expect(result.content).to.equal(blob);
+    });
+
     for (const useContent of [true, false]) {
-        it(`returns network errors from ${useContent ? 'content.fetch' : 'global fetch'}`, async () => {
+        it(`returns network errors as plain objects (${useContent ? 'content.fetch' : 'global fetch'})`, async () => {
             const error = new Error('Network error');
             if (useContent) {
                 context.content = {fetch: sinon.stub().rejects(error)};
-            } else {
-                context.fetch.rejects(error);
             }
+            context.fetch.rejects(error);
 
             const result = await loadListener()(request);
 
-            expect(result).to.equal(error);
-            if (useContent) {
-                expect(context.fetch.called).to.equal(false);
-            }
+            expect(result).to.deep.equal({error: 'Network error'});
         });
     }
 

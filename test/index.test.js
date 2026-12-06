@@ -91,4 +91,32 @@ describe('Main tests', () => {
         expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
         expect(chrome.i18n.getMessage.calledOnce).to.equal(true);
     });
+    it('fetchTorrent rejects on plain error object', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields({error: 'NetworkError when attempting to fetch resource.'});
+
+        let error;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error.message).to.equal('NetworkError when attempting to fetch resource.');
+    });
+
+    it('fetchTorrent rejects instead of hanging when no response arrives', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields(undefined);
+        chrome.i18n.getMessage.withArgs('torrentAddError', 'No response from page').returns('Failed to add torrent. No response from page');
+
+        let error;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error.message).to.equal('Failed to add torrent. No response from page');
+    });
 });

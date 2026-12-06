@@ -114,20 +114,37 @@ export function fetchTorrent(url, tabId) {
             type: 'fetchTorrent',
             url: url,
         }, (response) => {
-            if (response instanceof Error)
-                return reject(response);
+            try {
+                // Messaging failures (e.g. the response could not be cloned, or the
+                // content script is not present) leave `response` undefined.
+                // Without this check the callback throws and the promise never
+                // settles, so neither a success nor an error notification is shown.
+                if (chrome.runtime.lastError)
+                    return reject(new Error(chrome.runtime.lastError.message || String(chrome.runtime.lastError)));
 
-            if (!response.ok)
-                return reject(new Error(chrome.i18n.getMessage('torrentFetchError', response.status.toString() + ': ' + response.statusText)));
+                if (response instanceof Error)
+                    return reject(response);
 
-            if (response.content.type !== '' && !response.content.type.match(/(application\/x-bittorrent|application\/octet-stream)/gi))
-                return reject(new Error(chrome.i18n.getMessage('torrentParseError', 'Unknown type: ' + response.content.type)));
+                if (!response || typeof response !== 'object')
+                    return reject(new Error(chrome.i18n.getMessage('torrentAddError', 'No response from page')));
 
-            getTorrentName(response.content).then((name) => resolve({
-                torrent: response.content,
-                torrentName: name,
-                filename: response.filename || null,
-            }));
+                if (response.error)
+                    return reject(new Error(response.error));
+
+                if (!response.ok)
+                    return reject(new Error(chrome.i18n.getMessage('torrentFetchError', response.status.toString() + ': ' + response.statusText)));
+
+                if (response.content.type !== '' && !response.content.type.match(/(application\/x-bittorrent|application\/octet-stream)/gi))
+                    return reject(new Error(chrome.i18n.getMessage('torrentParseError', 'Unknown type: ' + response.content.type)));
+
+                getTorrentName(response.content).then((name) => resolve({
+                    torrent: response.content,
+                    torrentName: name,
+                    filename: response.filename || null,
+                })).catch(reject);
+            } catch (e) {
+                reject(e);
+            }
         })
     });
 }

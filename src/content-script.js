@@ -41,13 +41,27 @@ async function listener(request) {
         return;
     }
 
+    const fetchOptions = {
+        headers: {
+            'accept': 'application/x-bittorrent,application/octet-stream,*/*',
+        },
+    };
+
     try {
-        const fetchContext = typeof content !== 'undefined' && typeof content.fetch === 'function' ? content : globalThis;
-        const response = await fetchContext.fetch(request.url, {
-            headers: {
-                'accept': 'application/x-bittorrent,application/octet-stream,*/*',
-            },
-        });
+        let response;
+        const hasPageFetch = typeof content !== 'undefined' && typeof content.fetch === 'function';
+
+        if (hasPageFetch) {
+            try {
+                response = await content.fetch(request.url, fetchOptions);
+            } catch (e) {
+                // Page-context fetch is subject to the page's CORS rules; retry
+                // with the extension's own fetch before giving up.
+                response = await globalThis.fetch(request.url, fetchOptions);
+            }
+        } else {
+            response = await globalThis.fetch(request.url, fetchOptions);
+        }
 
         const contentDisposition = response.headers.get('content-disposition');
         const filename = parseFilenameFromContentDisposition(contentDisposition)
@@ -61,7 +75,12 @@ async function listener(request) {
             content: await response.blob(),
         };
     } catch (e) {
-        return e;
+        // Error objects (especially ones created in the page context) may not
+        // survive runtime messaging, which would leave the background script
+        // without a response. Send a plain object instead.
+        return {
+            error: (e && e.message) ? String(e.message) : String(e),
+        };
     }
 }
 
