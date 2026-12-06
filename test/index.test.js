@@ -135,4 +135,17 @@ describe('Main tests', () => {
         expect(error.message).to.equal('Failed to fetch torrent. (No response)');
         expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
     });
+    it('fetchTorrent rejects instead of hanging on a malformed response', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields({ok: true, status: 200, statusText: 'OK'});
+
+        let error;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error).to.be.instanceOf(Error);
+    });
 });

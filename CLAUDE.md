@@ -20,6 +20,10 @@ Firefoxアドオン「Torrent Control」の自分用フォーク。本家は mik
 3. 登録の高速化（`src/content-script.js` / `src/index.js`）
    - .torrent がページと別オリジンなら、ページ内 fetch（CORS で必ず失敗し1往復ムダ）を飛ばして最初から拡張側 fetch。
    - クライアントへのログインを .torrent の取得と並行して行う。
+   - ruTorrent（HTTP Auth）は拡張が出すリクエストに最初から `Authorization: Basic` を付け、401→再送の往復をなくす。
+     ブラウザが既に Authorization を付けていれば触らない。401 が来た場合は従来どおり onAuthRequired で対応。
+   - `fetchTorrent()` のコールバック全体を try/catch し、想定外の応答でも必ず reject して通知を出す
+     （別チャットの通知修正 `claude/eloquent-bohr-gx690t` のうち、未導入だった部分を移植）。
 4. `src/manifest.json`
    独自ID `torrent-control-csrf-fix@local`、`data_collection_permissions: { required: ["none"] }`、
    バージョンは本家番号＋4桁目（例 0.2.52.2）。

@@ -57,6 +57,57 @@ describe('ruTorrentApi', () => {
         expect(third).to.be.undefined;
     });
 
+    it('Login sends Basic credentials up front', async () => {
+        chrome.webRequest.onBeforeSendHeaders.addListener.resetHistory();
+
+        const authInstance = new ruTorrentApi({
+            username: 'testuser',
+            password: 'pässw0rd',
+            hostname: 'https://example.com:1234/',
+            clientOptions: {
+                authType: 'httpAuth',
+            },
+        });
+
+        await authInstance.logIn();
+
+        const listener = chrome.webRequest.onBeforeSendHeaders.addListener.firstCall.args[0];
+        const expected = 'Basic ' + Buffer.from('testuser:pässw0rd', 'utf8').toString('base64');
+
+        const result = listener({tabId: -1, requestHeaders: [{name: 'Content-Type', value: 'multipart/form-data'}]});
+        expect(result.requestHeaders).to.deep.include({name: 'Authorization', value: expected});
+        expect(result.requestHeaders).to.deep.include({name: 'Origin', value: 'https://example.com:1234'});
+
+        // Keep an Authorization header the browser already set
+        const existing = listener({tabId: -1, requestHeaders: [{name: 'authorization', value: 'Digest abc'}]});
+        expect(existing.requestHeaders.filter((h) => h.name.toLowerCase() === 'authorization'))
+            .to.deep.equal([{name: 'authorization', value: 'Digest abc'}]);
+
+        // Never touch the user's own tabs
+        expect(listener({tabId: 5, requestHeaders: []})).to.deep.equal({});
+
+        authInstance.removeEventListeners();
+    });
+
+    it('Login form does not send Basic credentials', async () => {
+        chrome.webRequest.onBeforeSendHeaders.addListener.resetHistory();
+
+        const formInstance = new ruTorrentApi({
+            username: 'testuser',
+            password: 'testpassw0rd',
+            hostname: 'https://example.com:1234/',
+            clientOptions: {authType: 'loginForm'},
+        });
+
+        formInstance._attachCsrfHeaders();
+
+        const listener = chrome.webRequest.onBeforeSendHeaders.addListener.firstCall.args[0];
+        const result = listener({tabId: -1, requestHeaders: []});
+        expect(result.requestHeaders.some((h) => h.name === 'Authorization')).to.equal(false);
+
+        formInstance.removeEventListeners();
+    });
+
     it('Login form', async () => {
         const authInstance = new ruTorrentApi({
             username: 'testuser',

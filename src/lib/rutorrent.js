@@ -108,6 +108,8 @@ export default class ruTorrentApi extends BaseClient {
             return;
         }
 
+        const basicAuth = this._getBasicAuthHeader();
+
         this.addBeforeSendHeadersEventListener((details) => {
             // Only touch requests this extension makes, not the user's own tabs
             if (details.tabId !== -1)
@@ -121,8 +123,30 @@ export default class ruTorrentApi extends BaseClient {
             requestHeaders.push({name: 'Origin', value: origin});
             requestHeaders.push({name: 'Referer', value: hostname});
 
+            // Send HTTP Basic credentials up front instead of waiting for a
+            // 401 challenge, which costs an extra round trip and uploads the
+            // torrent twice. Leave any Authorization the browser already set
+            // (cached or Digest) alone; onAuthRequired still handles 401s.
+            if (basicAuth && !requestHeaders.some((header) => header.name.toLowerCase() === 'authorization'))
+                requestHeaders.push({name: 'Authorization', value: basicAuth});
+
             return {requestHeaders: requestHeaders};
         });
+    }
+
+    _getBasicAuthHeader() {
+        const {username, password, clientOptions} = this.settings;
+        const authType = clientOptions && clientOptions.authType;
+
+        if (!(username && password) || (authType && authType !== 'httpAuth'))
+            return null;
+
+        // UTF-8 encode so non-ASCII credentials survive btoa()
+        const bytes = new TextEncoder().encode(username + ':' + password);
+        let binary = '';
+        bytes.forEach((byte) => binary += String.fromCharCode(byte));
+
+        return 'Basic ' + btoa(binary);
     }
 
     logOut() {
