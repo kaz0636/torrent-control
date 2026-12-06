@@ -85,15 +85,25 @@ function addTorrent(url, tabId, torrentOptions = {}) {
                     notification('❌ ' + error.message);
             });
     } else {
-        fetchTorrent(url, tabId)
-            .then(({torrent, torrentName, filename}) => connection.logIn()
-                .then(() => connection.addTorrent(torrent, {...addTorrentOptions, filename: filename})
-                    .then(() => {
-                        notification(chrome.i18n.getMessage('torrentAddedNotification') + (torrentName ? ' ' + torrentName : ''));
-                        connection.logOut();
-                    })
-                )
-            ).catch((error) => {
+        // Log in to the client while the torrent file is being downloaded
+        // instead of waiting for the download to finish first. Both are
+        // network round trips, so running them in parallel cuts the time
+        // until the torrent is added.
+        const loginPromise = connection.logIn();
+        // Prevent an unhandled rejection if fetching fails first; the login
+        // error is still reported through the chain below.
+        loginPromise.catch(() => {});
+
+        Promise.all([fetchTorrent(url, tabId), loginPromise])
+            .then(([{torrent, torrentName, filename}]) => connection.addTorrent(torrent, {...addTorrentOptions, filename: filename})
+                .then(() => {
+                    notification(chrome.i18n.getMessage('torrentAddedNotification') + (torrentName ? ' ' + torrentName : ''));
+                    connection.logOut();
+                })
+            ).catch(async (error) => {
+                // Wait for an in-flight login so its listeners are not
+                // attached after we have removed them.
+                await loginPromise.catch(() => {});
                 connection.removeEventListeners();
 
                 if (networkErrors.includes(error.message))
@@ -114,6 +124,14 @@ export function fetchTorrent(url, tabId) {
             type: 'fetchTorrent',
             url: url,
         }, (response) => {
+            // No response (eg. content script not available in the tab):
+            // reject instead of throwing inside the callback, which would
+            // leave the promise pending forever.
+            if (response === undefined || response === null) {
+                const lastError = chrome.runtime.lastError;
+                return reject(new Error(chrome.i18n.getMessage('torrentFetchError', lastError?.message || 'No response')));
+            }
+
             if (response instanceof Error)
                 return reject(response);
 

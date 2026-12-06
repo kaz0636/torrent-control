@@ -91,4 +91,19 @@ describe('Main tests', () => {
         expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
         expect(chrome.i18n.getMessage.calledOnce).to.equal(true);
     });
+    it('fetchTorrent No response', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields(undefined);
+        chrome.i18n.getMessage.withArgs('torrentFetchError', 'No response').returns('Failed to fetch torrent. (No response)');
+
+        let error;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error.message).to.equal('Failed to fetch torrent. (No response)');
+        expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
+    });
 });
