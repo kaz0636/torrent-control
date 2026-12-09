@@ -599,17 +599,44 @@ function getOriginTab(cookieStoreId, url) {
     });
 }
 
+// Notifications fired in quick succession (e.g. several torrents added one after another)
+// are collected and shown as one, so earlier ones are not hidden behind the last.
+const NOTIFICATION_BATCH_DELAY = 1500;
+const NOTIFICATION_CLEAR_DELAY = 5000;
+let pendingNotifications = [];
+let notificationTimer = null;
+
 export function notification(message) {
     if (options && !options.globals.enableNotifications) {
         return;
     }
 
+    pendingNotifications.push(message);
+    clearTimeout(notificationTimer);
+    notificationTimer = setTimeout(flushNotifications, NOTIFICATION_BATCH_DELAY);
+}
+
+export function flushNotifications() {
+    clearTimeout(notificationTimer);
+    notificationTimer = null;
+
+    const messages = pendingNotifications;
+    pendingNotifications = [];
+
+    if (messages.length === 0) {
+        return;
+    }
+
+    // Errors first, so they are not cut off when the OS truncates a long message.
+    const errors = messages.filter((m) => m.startsWith('❌'));
+    const others = messages.filter((m) => !m.startsWith('❌'));
+
     chrome.notifications.create({
         type: 'basic',
         iconUrl: chrome.runtime.getURL('icon/default-48.png'),
-        title: 'Torrent Control',
-        message: message
-    }, (id) => setTimeout(() => chrome.notifications.clear(id), 5000));
+        title: messages.length > 1 ? `Torrent Control (${messages.length})` : 'Torrent Control',
+        message: [...errors, ...others].join('\n'),
+    }, (id) => setTimeout(() => chrome.notifications.clear(id), NOTIFICATION_CLEAR_DELAY));
 }
 
 function setCurrentServer(id) {

@@ -1,5 +1,9 @@
+import sinon from 'sinon';
+
 import {
     fetchTorrent,
+    notification,
+    flushNotifications,
 } from '../src/index.js';
 
 import {
@@ -90,5 +94,54 @@ describe('Main tests', () => {
         expect(chrome.tabs.get.calledOnce).to.equal(true);
         expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
         expect(chrome.i18n.getMessage.calledOnce).to.equal(true);
+    });
+
+    describe('notification', () => {
+        let clock;
+
+        beforeEach(() => {
+            clock = sinon.useFakeTimers();
+            chrome.runtime.getURL.returns('icon.png');
+        });
+
+        afterEach(() => {
+            flushNotifications();
+            clock.restore();
+        });
+
+        it('shows a single notification unchanged', () => {
+            notification('Torrent added A');
+            expect(chrome.notifications.create.called).to.equal(false);
+
+            clock.tick(1500);
+
+            expect(chrome.notifications.create.calledOnce).to.equal(true);
+            const [opts] = chrome.notifications.create.firstCall.args;
+            expect(opts.title).to.equal('Torrent Control');
+            expect(opts.message).to.equal('Torrent added A');
+        });
+
+        it('combines notifications fired in quick succession', () => {
+            notification('Torrent added A');
+            clock.tick(1000);
+            notification('❌ Failed');
+            clock.tick(1000);
+            notification('Torrent added B');
+            clock.tick(1500);
+
+            expect(chrome.notifications.create.calledOnce).to.equal(true);
+            const [opts] = chrome.notifications.create.firstCall.args;
+            expect(opts.title).to.equal('Torrent Control (3)');
+            expect(opts.message).to.equal('❌ Failed\nTorrent added A\nTorrent added B');
+        });
+
+        it('shows separate notifications when far apart', () => {
+            notification('Torrent added A');
+            clock.tick(1500);
+            notification('Torrent added B');
+            clock.tick(1500);
+
+            expect(chrome.notifications.create.calledTwice).to.equal(true);
+        });
     });
 });
