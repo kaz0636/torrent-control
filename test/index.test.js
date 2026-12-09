@@ -54,6 +54,35 @@ describe('Main tests', () => {
         expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
     });
 
+    it('fetchTorrent error object from content script', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields({error: 'NetworkError when attempting to fetch resource.'});
+
+        let message = null;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            message = e.message;
+        }
+
+        expect(message).to.equal('NetworkError when attempting to fetch resource.');
+    });
+
+    it('fetchTorrent no response from content script', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields(undefined);
+        chrome.i18n.getMessage.returns('Failed to fetch torrent.');
+
+        let rejected = false;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            rejected = true;
+        }
+
+        expect(rejected).to.equal(true);
+    });
+
     it('fetchTorrent Not found', async () => {
         chrome.tabs.get.withArgs(3).yields({});
         chrome.tabs.sendMessage.yields({
@@ -94,6 +123,34 @@ describe('Main tests', () => {
         expect(chrome.tabs.get.calledOnce).to.equal(true);
         expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
         expect(chrome.i18n.getMessage.calledOnce).to.equal(true);
+    });
+    it('fetchTorrent No response', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields(undefined);
+        chrome.i18n.getMessage.withArgs('torrentFetchError', 'No response from page (reload the tab)').returns('Failed to fetch torrent. (No response)');
+
+        let error;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error.message).to.equal('Failed to fetch torrent. (No response)');
+        expect(chrome.tabs.sendMessage.calledOnce).to.equal(true);
+    });
+    it('fetchTorrent rejects instead of hanging on a malformed response', async () => {
+        chrome.tabs.get.withArgs(3).yields({});
+        chrome.tabs.sendMessage.yields({ok: true, status: 200, statusText: 'OK'});
+
+        let error;
+        try {
+            await fetchTorrent('https://example.com/test.torrent', 3);
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error).to.be.instanceOf(Error);
     });
 
     describe('notification', () => {

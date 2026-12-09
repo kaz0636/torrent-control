@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Torrent Control",
-  "version": "0.2.53",
+  "version": "0.2.53.1",
   "description": "Add torrent and magnet links to your Bittorrent client's web interface.",
   "default_locale": "en",
   "icons": {
@@ -28,10 +28,10 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "torrent-control-csrf-fix@local",
-      "strict_min_version": "68.0",
       "data_collection_permissions": {
         "required": ["none"]
-      }
+      },
+      "strict_min_version": "68.0"
     }
   },
   "content_scripts": [

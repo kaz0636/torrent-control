@@ -85,15 +85,25 @@ function addTorrent(url, tabId, torrentOptions = {}) {
                     notification('❌ ' + error.message);
             });
     } else {
-        fetchTorrent(url, tabId)
-            .then(({torrent, torrentName, filename}) => connection.logIn()
-                .then(() => connection.addTorrent(torrent, {...addTorrentOptions, filename: filename})
-                    .then(() => {
-                        notification(chrome.i18n.getMessage('torrentAddedNotification') + (torrentName ? ' ' + torrentName : ''));
-                        connection.logOut();
-                    })
-                )
-            ).catch((error) => {
+        // Log in to the client while the torrent file is being downloaded
+        // instead of waiting for the download to finish first. Both are
+        // network round trips, so running them in parallel cuts the time
+        // until the torrent is added.
+        const loginPromise = connection.logIn();
+        // Prevent an unhandled rejection if fetching fails first; the login
+        // error is still reported through the chain below.
+        loginPromise.catch(() => {});
+
+        Promise.all([fetchTorrent(url, tabId), loginPromise])
+            .then(([{torrent, torrentName, filename}]) => connection.addTorrent(torrent, {...addTorrentOptions, filename: filename})
+                .then(() => {
+                    notification(chrome.i18n.getMessage('torrentAddedNotification') + (torrentName ? ' ' + torrentName : ''));
+                    connection.logOut();
+                })
+            ).catch(async (error) => {
+                // Wait for an in-flight login so its listeners are not
+                // attached after we have removed them.
+                await loginPromise.catch(() => {});
                 connection.removeEventListeners();
 
                 if (networkErrors.includes(error.message))
@@ -114,20 +124,36 @@ export function fetchTorrent(url, tabId) {
             type: 'fetchTorrent',
             url: url,
         }, (response) => {
-            if (response instanceof Error)
-                return reject(response);
+            // Any exception in this callback would leave the promise pending
+            // forever, so no notification would be shown at all.
+            try {
+                if (chrome.runtime.lastError || !response)
+                    return reject(new Error(chrome.i18n.getMessage('torrentFetchError',
+                        (chrome.runtime.lastError && chrome.runtime.lastError.message) || 'No response from page (reload the tab)')));
 
-            if (!response.ok)
-                return reject(new Error(chrome.i18n.getMessage('torrentFetchError', response.status.toString() + ': ' + response.statusText)));
+                if (typeof response !== 'object')
+                    return reject(new Error(chrome.i18n.getMessage('torrentFetchError', 'Invalid response from page')));
 
-            if (response.content.type !== '' && !response.content.type.match(/(application\/x-bittorrent|application\/octet-stream)/gi))
-                return reject(new Error(chrome.i18n.getMessage('torrentParseError', 'Unknown type: ' + response.content.type)));
+                if (response instanceof Error)
+                    return reject(response);
 
-            getTorrentName(response.content).then((name) => resolve({
-                torrent: response.content,
-                torrentName: name,
-                filename: response.filename || null,
-            }));
+                if (response.error)
+                    return reject(new Error(response.error));
+
+                if (!response.ok)
+                    return reject(new Error(chrome.i18n.getMessage('torrentFetchError', response.status.toString() + ': ' + response.statusText)));
+
+                if (response.content.type !== '' && !response.content.type.match(/(application\/x-bittorrent|application\/octet-stream)/gi))
+                    return reject(new Error(chrome.i18n.getMessage('torrentParseError', 'Unknown type: ' + response.content.type)));
+
+                getTorrentName(response.content).then((name) => resolve({
+                    torrent: response.content,
+                    torrentName: name,
+                    filename: response.filename || null,
+                })).catch(reject);
+            } catch (e) {
+                reject(e);
+            }
         })
     });
 }
