@@ -1,3 +1,4 @@
 node_modules/
 web-ext-artifacts/
-.idea/dist-xpi/
+.idea/
+dist-xpi/
