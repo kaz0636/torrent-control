@@ -33,6 +33,12 @@ Firefoxアドオン「Torrent Control」の自分用フォーク。本家は mik
    1.5秒以内に続いた通知を1つにまとめる（タイトルに件数、❌ のエラーを先頭に）。
    `notification()` は溜めるだけで、実際の表示は `flushNotifications()`。
 
+6. `src/lib/rutorrent.js` / `src/util.js` / `src/content-script.js` 長いファイル名で「Failed to add torrent. Failed」（0.2.53.2）
+   ruTorrent はアップロードされた .torrent をサイトから来たファイル名のまま保存するため、
+   E-Hentai などの長い日本語タイトル（255バイト超）だと保存に失敗し、素の "Failed" が返る（addurl では起きない）。
+   → `safeTorrentFilename()` で `/` `\` 制御文字を `_` にし、UTF-8 で200バイト以内に切り詰める。
+     それでも "Failed" ならファイル名 `temp.torrent` で1回だけ再送。filename= の %XX はデコードする。
+
 **作業ブランチを切るときは必ず `fix-fetch-fallback` を基準にする**（master 基準だと修正1〜3が消える）。
 
 ## 配布（AMO）

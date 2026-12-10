@@ -1,3 +1,16 @@
+// Some servers percent-encode the plain filename= value (ruTorrent itself
+// decodes it the same way when it fetches a URL).
+function decodePercent(value) {
+    if (!/%[0-9a-f]{2}/i.test(value))
+        return value;
+
+    try {
+        return decodeURIComponent(value);
+    } catch (e) {
+        return value;
+    }
+}
+
 function parseFilenameFromContentDisposition(header) {
     if (!header) {
         return null;
@@ -14,13 +27,13 @@ function parseFilenameFromContentDisposition(header) {
     // Try filename= (quoted)
     const filenameQuotedMatch = header.match(/filename\s*=\s*"([^"]+)"/i);
     if (filenameQuotedMatch) {
-        return filenameQuotedMatch[1];
+        return decodePercent(filenameQuotedMatch[1]);
     }
 
     // Try filename= (unquoted)
     const filenameUnquotedMatch = header.match(/filename\s*=\s*([^;]+)/i);
     if (filenameUnquotedMatch) {
-        return filenameUnquotedMatch[1].trim();
+        return decodePercent(filenameUnquotedMatch[1].trim());
     }
 
     return null;

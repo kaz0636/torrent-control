@@ -1,4 +1,5 @@
 import BaseClient from './baseclient.js';
+import {safeTorrentFilename} from '../util.js';
 
 export default class ruTorrentApi extends BaseClient {
 
@@ -156,11 +157,27 @@ export default class ruTorrentApi extends BaseClient {
     }
 
     addTorrent(torrent, options = {}) {
+        const filename = safeTorrentFilename(options.filename);
+
+        // ruTorrent reports a bare "Failed" when it cannot store the upload
+        // under the given name (or rTorrent refuses the load). If a name
+        // taken from the site was used, try once more with a neutral one
+        // before giving up.
+        return this._addTorrentFile(torrent, options, filename || 'temp.torrent')
+            .catch((error) => {
+                if (filename && error.ruTorrentResult === 'Failed')
+                    return this._addTorrentFile(torrent, options, 'temp.torrent');
+
+                throw error;
+            });
+    }
+
+    _addTorrentFile(torrent, options, filename) {
         const {hostname} = this.settings;
 
         return new Promise((resolve, reject) => {
             let form = new FormData();
-            form.append('torrent_file[]', torrent, options.filename || 'temp.torrent');
+            form.append('torrent_file[]', torrent, filename);
 
             if (options.paused)
                 form.append('torrents_start_stopped', options.paused.toString());
@@ -183,8 +200,11 @@ export default class ruTorrentApi extends BaseClient {
             .then((json) => {
                 if (json.result && json.result === 'Success')
                     resolve();
-                else
-                    throw new Error(chrome.i18n.getMessage('torrentAddError', json.result || ''));
+                else {
+                    const error = new Error(chrome.i18n.getMessage('torrentAddError', json.result || ''));
+                    error.ruTorrentResult = json.result;
+                    throw error;
+                }
             })
             .catch((error) => reject(error));
         });

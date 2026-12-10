@@ -213,6 +213,48 @@ describe('ruTorrentApi', () => {
         });
     });
 
+    it('Add torrent retries with a neutral filename on Failed', async () => {
+        const fetchStub = sinon.stub(global, 'fetch');
+        const reply = (result) => ({
+            ok: true,
+            status: 200,
+            headers: new Headers({'content-type': 'application/json'}),
+            json: () => Promise.resolve({result}),
+        });
+
+        fetchStub.onFirstCall().resolves(reply('Failed'));
+        fetchStub.onSecondCall().resolves(reply('Success'));
+
+        const torrentFile = await getTestTorrent();
+
+        await instance.addTorrent(torrentFile, {filename: 'あ'.repeat(150) + '.torrent'});
+
+        expect(fetchStub.calledTwice).to.be.true;
+    });
+
+    it('Add torrent does not retry without a site filename', async () => {
+        const fetchStub = sinon.stub(global, 'fetch');
+
+        fetchStub.resolves({
+            ok: true,
+            status: 200,
+            headers: new Headers({'content-type': 'application/json'}),
+            json: () => Promise.resolve({result: 'Failed'}),
+        });
+
+        const torrentFile = await getTestTorrent();
+
+        let error;
+        try {
+            await instance.addTorrent(torrentFile, {});
+        } catch (e) {
+            error = e;
+        }
+
+        expect(error).to.be.instanceOf(Error);
+        expect(fetchStub.calledOnce).to.be.true;
+    });
+
     it('Add torrent url', async () => {
         const fetchStub= sinon.stub(global, 'fetch');
 

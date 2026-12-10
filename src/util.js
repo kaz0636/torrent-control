@@ -349,3 +349,48 @@ export function getHostFilter(hostname) {
 
     return `${url.protocol}//${url.hostname}/*`;
 }
+
+/**
+ * Make a torrent filename safe to hand to a client that stores the upload
+ * under that name (ruTorrent saves it as-is). Long titles, e.g. gallery
+ * names in Japanese, easily exceed the usual 255-byte filename limit, and
+ * the client then fails to save the file and reports a bare "Failed".
+ *
+ * @param name {string|null}
+ * @param maxBytes {number} UTF-8 byte limit for the whole name
+ * @returns {string|null}
+ */
+export function safeTorrentFilename(name, maxBytes = 200) {
+    if (typeof name !== 'string')
+        return null;
+
+    const ext = '.torrent';
+    let base = name
+        .replace(/[\/\\\u0000-\u001f\u007f]/g, '_')
+        .trim();
+
+    if (base.toLowerCase().endsWith(ext))
+        base = base.slice(0, -ext.length);
+
+    base = base.trim();
+    if (base === '' || base === '.' || base === '..')
+        return null;
+
+    const encoder = new TextEncoder();
+    const limit = maxBytes - ext.length;
+    if (encoder.encode(base).length > limit) {
+        let truncated = '';
+        let bytes = 0;
+        // Iterate by code point so a multi-byte character is never split
+        for (const char of base) {
+            const size = encoder.encode(char).length;
+            if (bytes + size > limit)
+                break;
+            truncated += char;
+            bytes += size;
+        }
+        base = truncated.trim();
+    }
+
+    return base + ext;
+}

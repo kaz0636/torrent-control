@@ -153,6 +153,15 @@ describe('Content script', () => {
         });
     });
 
+    it('decodes a percent-encoded filename', async () => {
+        response.headers = new Headers({'content-disposition': 'attachment; filename="%E3%81%82.torrent"'});
+        const listener = loadListener();
+
+        const result = await listener(request);
+
+        expect(result.filename).to.equal('あ.torrent');
+    });
+
     it('ignores unrelated messages', async () => {
         context.content = {fetch: sinon.stub()};
 

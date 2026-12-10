@@ -8,6 +8,7 @@ import {
     getTorrentName,
     getMagnetUrlName,
     regExpFromString,
+    safeTorrentFilename,
 } from '../src/util.js';
 
 import {getTestTorrent} from './helpers.js';
@@ -112,5 +113,21 @@ describe('Test helpers', () => {
         testCases.forEach((testCase) => {
             expect(getHostFilter(testCase.hostname)).to.equal(testCase.result)
         });
+    });
+
+    it('safeTorrentFilename', () => {
+        expect(safeTorrentFilename(null)).to.equal(null);
+        expect(safeTorrentFilename('')).to.equal(null);
+        expect(safeTorrentFilename('.torrent')).to.equal(null);
+        expect(safeTorrentFilename('ubuntu.torrent')).to.equal('ubuntu.torrent');
+        expect(safeTorrentFilename('ubuntu')).to.equal('ubuntu.torrent');
+        expect(safeTorrentFilename('a/b\\c.torrent')).to.equal('a_b_c.torrent');
+
+        const long = 'あ'.repeat(150) + '.torrent';
+        const safe = safeTorrentFilename(long);
+        expect(new TextEncoder().encode(safe).length).to.be.at.most(200);
+        expect(safe.endsWith('.torrent')).to.equal(true);
+        expect(safe.startsWith('あああ')).to.equal(true);
+        expect(safe).to.not.include('\ufffd');
     });
 });
